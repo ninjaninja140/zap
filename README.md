@@ -197,10 +197,7 @@ declare `"workspaces": ["apps/*", "packages/*"]` in the root package.json. every
 
 ## limitations (v0.1)
 
-- pnp + editor intellisense: tsserver doesn't resolve pnp maps natively, use the node-modules linker for editor work, or run `zap tsc` for checking
-- exports resolution covers exact entries; wildcard export patterns fall back to the filesystem
-- lifecycle scripts are opt-in and never run for workspace members
-- `files`/`.npmignore` handling in `zap pack` is a pragmatic subset of npm's rules
+- inputs within multi-run commands are currently not supported
 
 <hr>
 
