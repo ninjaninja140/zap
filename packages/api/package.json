@@ -23,8 +23,8 @@
     "README.md"
   ],
   "devDependencies": {
-    "@types/node": "^24",
-    "typescript": "^7.0.2",
-    "@biomejs/biome": "^2.6.6"
+    "@biomejs/biome": "^2.6.10",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
   }
 }

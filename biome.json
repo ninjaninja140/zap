@@ -8,10 +8,16 @@
 	"files": {
 		"ignoreUnknown": false,
 		"includes": [
-			"./src/**/*", "./bin/**/*", "./tests/**/*",
-			"./test/**/*", "./testing/**/*", "./scripts/**/*",
+			"./src/**/*",
+			"./bin/**/*",
+			"./tests/**/*",
+			"./test/**/*",
+			"./worker/**/*",
+			"./testing/**/*",
+			"./scripts/**/*",
 			"./packages/**/*.{js,ts,mjs,cjs}",
-			"index.ts", "install.js",
+			"index.ts",
+			"install.js",
 			"./biome.json",
 			"./package.json",
 			"./tsconfig.json"

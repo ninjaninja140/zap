@@ -1,0 +1,193 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  meta:
+    name: version check
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: crate version matches tag and node packages
+        id: v
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "tag $GITHUB_REF_NAME does not match Cargo.toml version $version" >&2
+            exit 1
+          fi
+          for dir in packages/cli packages/api; do
+            pv="$(node -p "require('./$dir/package.json').version")"
+            if [ "$pv" != "$version" ]; then
+              echo "$dir/package.json is $pv, Cargo.toml is $version (run a cargo build to sync)" >&2
+              exit 1
+            fi
+          done
+
+  build:
+    name: build (${{ matrix.target }})
+    needs: meta
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            musl: true
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            musl: true
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+          - os: macos-15
+            target: aarch64-apple-darwin
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: musl tools
+        if: matrix.musl
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
+
+      - name: rust target
+        run: rustup target add ${{ matrix.target }}
+
+      - name: cargo cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ matrix.target }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-${{ matrix.target }}-
+
+      - name: test
+        run: cargo test --release --target ${{ matrix.target }}
+
+      - name: build
+        run: cargo build --release --target ${{ matrix.target }}
+
+      - name: upload binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-${{ matrix.target }}
+          path: |
+            target/${{ matrix.target }}/release/zap
+            target/${{ matrix.target }}/release/zap.exe
+          if-no-files-found: error
+
+  release:
+    name: github release
+    needs: [meta, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: download binaries
+        uses: actions/download-artifact@v4
+        with:
+          pattern: zap-*
+          path: artifacts
+
+      - name: package assets
+        run: |
+          set -euo pipefail
+          mkdir -p dist stage
+          for d in artifacts/zap-*; do
+            triple="${d#artifacts/zap-}"
+            bin="$(find "$d" -type f \( -name zap -o -name zap.exe \) | head -n1)"
+            if [ -z "$bin" ]; then
+              echo "no zap binary in $d" >&2
+              exit 1
+            fi
+            mkdir -p "stage/zap-$triple"
+            cp "$bin" "stage/zap-$triple/"
+            tar -czf "dist/zap-$triple.tar.gz" -C stage "zap-$triple"
+            case "$triple" in
+              *windows*)
+                (cd stage && zip -qr "../dist/zap-$triple.zip" "zap-$triple")
+                ;;
+            esac
+            rm -rf "stage/zap-$triple"
+          done
+          # installers ride along so releases/latest/download/install.sh works
+          cp installers/linux-darwin.sh dist/install.sh
+          cp installers/windows-powershell.ps1 dist/install-zap.ps1
+          cp installers/windows-cmd.bat dist/install-zap.cmd
+          ls -l dist
+
+      - name: create or update release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --title "zap $TAG" --generate-notes
+          fi
+
+  publish:
+    name: publish npm packages
+    needs: [meta, release]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: corepack enable
+
+      - uses: actions/cache@v4
+        with:
+          path: .yarn/cache
+          key: yarn-${{ hashFiles('yarn.lock') }}
+          restore-keys: yarn-
+
+      - run: yarn install --immutable
+
+      # build.rs writes the gitignored packages/api/src/*.gen.ts the api build needs
+      - run: cargo build
+
+      - name: build @zappkg/api
+        run: yarn workspace @zappkg/api build
+
+      - name: publish
+        env:
+          YARN_NPM_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          for name in @zappkg/api @zappkg/cli; do
+            if yarn npm info "$name@$VERSION" version > /dev/null 2>&1; then
+              echo "$name@$VERSION is already on npm, skipping"
+            else
+              yarn workspace "$name" npm publish --access public
+            fi
+          done

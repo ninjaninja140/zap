@@ -59,7 +59,11 @@ $tmp = Join-Path $env:TEMP "zap-install-$(Get-Random)"
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 
 $downloaded = $false
-$url = "https://github.com/ninjaninja140/zap/releases/download/v$Version/zap-$triple.zip"
+$url = if ($Version -eq "latest") {
+    "https://github.com/ninjaninja140/zap/releases/latest/download/zap-$triple.zip"
+} else {
+    "https://github.com/ninjaninja140/zap/releases/download/v$Version/zap-$triple.zip"
+}
 Write-Host "> downloading $url"
 
 $job = Start-Job {

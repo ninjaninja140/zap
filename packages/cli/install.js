@@ -93,6 +93,13 @@ async function main() {
 		return;
 	}
 
+	// source checkout (yarn workspace / git clone): there is no released binary
+	// for this version yet, the dev build comes from cargo or ZAP_DEV_PATH
+	if (fs.existsSync(path.join(__dirname, '..', '..', 'Cargo.toml'))) {
+		console.log(dim('> source checkout, skipping zap download (use ZAP_DEV_PATH or cargo build)'));
+		return;
+	}
+
 	const dir = path.join(__dirname, 'vendor', binary);
 	const bin = path.join(dir, binaryName(platform));
 	if (fs.existsSync(bin)) {

@@ -25,11 +25,15 @@ MIT, see [LICENSE](LICENSE). © 2026 ninjaninja140
 | pnpm | `pnpm add -g @zappkg/cli` |
 | bun | `bun install -g @zappkg/cli` (or `bunx @zappkg/cli` one-off) |
 | deno | `deno install -A -n zap npm:@zappkg/cli` |
+| shell script | `curl -fsSL https://github.com/ninjaninja140/zap/releases/latest/download/install.sh \| sh` |
+| powershell | `irm https://github.com/ninjaninja140/zap/releases/latest/download/install-zap.ps1 \| iex` |
 | from source | `cargo build --release` in this repo |
 
 any node package manager works - they all run the package's postinstall, which downloads
 the prebuilt zap binary for your platform (including musl detection on alpine); the shim
-then works like `zap` everywhere. script installers (`.sh`/`.ps1`) are coming too.
+then works like `zap` everywhere. the script installers need no node at all: they drop the
+binary in `~/.zap/bin` and add it to your PATH (pin a version with `sh -s -- 0.1.0` or
+`install-zap.ps1 -Version 0.1.0`).
 
 ## Why does zap exist?
 

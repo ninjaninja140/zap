@@ -1,0 +1,21 @@
+{
+	"name": "@zappkg/worker",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "wrangler dev",
+		"deploy": "wrangler deploy",
+		"test": "vitest run",
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"hono": "^4.13.23"
+	},
+	"devDependencies": {
+		"@cloudflare/workers-types": "^5.20261203.1",
+		"typescript": "^7.0.2",
+		"vite": "^8.4.1",
+		"vitest": "^5.1.2",
+		"wrangler": "^4.171.0"
+	}
+}

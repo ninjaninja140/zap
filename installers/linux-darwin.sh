@@ -65,7 +65,11 @@ if [ "$ZAP_VERSION" != "latest" ]; then
     fi
 fi
 
-url="https://github.com/ninjaninja140/zap/releases/download/v$ZAP_VERSION/zap-$triple.tar.gz"
+if [ "$ZAP_VERSION" = "latest" ]; then
+    url="https://github.com/ninjaninja140/zap/releases/latest/download/zap-$triple.tar.gz"
+else
+    url="https://github.com/ninjaninja140/zap/releases/download/v$ZAP_VERSION/zap-$triple.tar.gz"
+fi
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT

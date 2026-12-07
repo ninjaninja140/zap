@@ -1,0 +1,12 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "zap",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-01",
+	"routes": [
+		{
+			"pattern": "zap.nn140.uk",
+			"custom_domain": true
+		}
+	]
+}
