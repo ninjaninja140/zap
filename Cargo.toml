@@ -1,5 +1,4 @@
 [package]
-# crates.io name (the bare `zap` crate is taken); the binary is still `zap`
 name = "zappkg"
 version = "0.1.1"
 edition = "2021"
@@ -8,10 +7,9 @@ license = "MIT"
 authors = ["ninjaninja140"]
 readme = "README.md"
 repository = "https://github.com/ninjaninja140/zap"
-keywords = ["nodejs", "package manager"]
+keywords = ["nodejs"]
 categories = ["command-line-utilities", "filesystem"]
 build = "build.rs"
-# keep the crate lean: build.rs + the sources it reads, nothing else in the repo
 include = ["src/**", "headers/**", "build.rs", "README.md", "LICENSE", "Cargo.toml"]
 
 [[bin]]
