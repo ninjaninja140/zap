@@ -173,7 +173,7 @@ everything zap persists lives under one directory, `~/.zap` by default, or `$ZAP
 **github actions** (add to any project using zap):
 
 ```yaml
-- uses: actions/cache@v4
+- uses: actions/cache@v6.1.0
   with:
     path: ~/.zap
     key: zap-${{ runner.os }}-${{ hashFiles('**/.zap-lock.json') }}
@@ -209,4 +209,4 @@ declare `"workspaces": ["apps/*", "packages/*"]` in the root package.json. every
 
 <hr>
 
-<small>This project was made with small bits of AI assistance, however anything generated has still been reviewed by a human who can read, write and understand Rust!</small>
+<small>This project was made with small bits of AI assistance, however anything generated has still been reviewed by a human who can read, write and understand Rust, TypeScript, Powershell and more!</small>
