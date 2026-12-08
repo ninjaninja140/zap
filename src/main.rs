@@ -97,6 +97,7 @@ fn update_banner_cmd(cmd: &str) -> bool {
 fn update_hint() -> &'static str {
     match util::install_source() {
         "npm" => "npm update @zappkg/cli -g",
+        "cargo" => "cargo install zappkg --force",
         "dev" => "rebuild: cargo build --release",
         _ => "zap set-version latest",
     }

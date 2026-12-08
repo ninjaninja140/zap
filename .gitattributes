@@ -2,3 +2,9 @@
 /.yarn/releases/*    binary
 /.yarn/plugins/**/*  binary
 /.pnp.*              binary linguist-generated
+# build.rs writes these with LF; keep checkouts byte-identical so a build
+# doesn't dirty the tree (they are committed for crates.io packaging)
+/src/cmds/gen.rs     text eol=lf
+/src/cmds/*/mod.rs   text eol=lf
+# cmd.exe wants CRLF in batch files; downloads from the worker/releases see this
+/installers/*.bat    text eol=crlf

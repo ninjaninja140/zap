@@ -25,15 +25,19 @@ MIT, see [LICENSE](LICENSE). © 2026 ninjaninja140
 | pnpm | `pnpm add -g @zappkg/cli` |
 | bun | `bun install -g @zappkg/cli` (or `bunx @zappkg/cli` one-off) |
 | deno | `deno install -A -n zap npm:@zappkg/cli` |
+| cargo | `cargo install zappkg` (installs the `zap` binary) |
 | shell script | `curl -fsSL https://zap.nn140.uk/install.sh \| sh` |
 | powershell | `irm https://zap.nn140.uk/install.ps1 \| iex` |
+| windows cmd | `curl -fsSL -o install-zap.cmd https://zap.nn140.uk/install.cmd && install-zap.cmd` |
 | from source | `cargo build --release` in this repo |
 
 any node package manager works - they all run the package's postinstall, which downloads
 the prebuilt zap binary for your platform (including musl detection on alpine); the shim
 then works like `zap` everywhere. the script installers need no node at all: they drop the
-binary in `~/.zap/bin` and add it to your PATH (pin a version with `sh -s -- 0.1.0` or
-`install-zap.ps1 -Version 0.1.0`).
+binary in `~/.zap/bin` and add it to your PATH (pin a version with `sh -s -- 0.1.0`,
+`install-zap.ps1 -Version 0.1.0` or `install-zap.cmd 0.1.0`). `cargo install zappkg`
+builds the crate from source and installs the same `zap` binary - the crate is `zappkg`
+because the plain `zap` name on crates.io belongs to an older project.
 
 ## Why does zap exist?
 

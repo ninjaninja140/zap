@@ -1,0 +1,95 @@
+name: cut release
+
+# the normal way to release: dispatch this, it bumps the version if the current
+# one already has a release, pushes the tag and runs the release pipeline
+# (binaries, github release, npm + crates.io) in the same run
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: bump to apply when the current version is already released
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  cut:
+    name: bump + tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: bump version when the current one is already released
+        id: version
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          tag="v$version"
+          if git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
+            bump="$BUMP"
+            if [ "$bump" = "auto" ]; then
+              since="$tag..HEAD"
+              if git log --format=%B "$since" | grep -qiE '^[a-z]+(\(.+\))?!:|^BREAKING[ -]CHANGE:'; then
+                bump=major
+              elif git log --format=%s "$since" | grep -qE '^feat(\(.+\))?:'; then
+                bump=minor
+              else
+                bump=patch
+              fi
+            fi
+            IFS=. read -r major minor patch <<< "${version%%-*}"
+            case "$bump" in
+              major) major=$((major + 1)); minor=0; patch=0 ;;
+              minor) minor=$((minor + 1)); patch=0 ;;
+              patch) patch=$((patch + 1)) ;;
+            esac
+            next="$major.$minor.$patch"
+            # never cut a version that already has a tag (reruns, manual tags)
+            while git rev-parse -q --verify "refs/tags/v$next" > /dev/null; do
+              patch=$((patch + 1))
+              next="$major.$minor.$patch"
+            done
+            echo "> $version -> $next ($bump)"
+            sed -i "0,/^version = \".*\"/s//version = \"$next\"/" Cargo.toml
+            for pkg in packages/cli/package.json packages/api/package.json; do
+              sed -i "0,/\"version\": \".*\"/s//\"version\": \"$next\"/" "$pkg"
+            done
+            cargo metadata --format-version 1 > /dev/null # refresh Cargo.lock
+            tag="v$next"
+            git add Cargo.toml Cargo.lock packages/cli/package.json packages/api/package.json
+            git commit -m "release: $tag"
+          else
+            echo "> $tag has no release yet, cutting it as-is"
+          fi
+
+          # the token's pushes don't trigger workflows, so the pipeline is
+          # called below instead of relying on the tag push event
+          git tag "$tag"
+          git push origin "HEAD:${GITHUB_REF_NAME}" "$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  release:
+    name: release pipeline
+    needs: cut
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.cut.outputs.tag }}
+    secrets: inherit

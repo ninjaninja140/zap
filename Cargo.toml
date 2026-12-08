@@ -1,5 +1,6 @@
 [package]
-name = "zap"
+# crates.io name (the bare `zap` crate is taken); the binary is still `zap`
+name = "zappkg"
 version = "0.1.0"
 edition = "2021"
 description = "a tiny, fast node package manager with a custom pnp runtime"
@@ -10,6 +11,12 @@ repository = "https://github.com/ninjaninja140/zap"
 keywords = ["nodejs", "package manager"]
 categories = ["command-line-utilities", "filesystem"]
 build = "build.rs"
+# keep the crate lean: build.rs + the sources it reads, nothing else in the repo
+include = ["src/**", "headers/**", "build.rs", "README.md", "LICENSE", "Cargo.toml"]
+
+[[bin]]
+name = "zap"
+path = "src/main.rs"
 
 [dependencies]
 anyhow = "1"

@@ -1,5 +1,7 @@
 // generates src/cmds/gen.rs + one standard mod.rs per group directory, from
-// the per-command files under src/cmds/<group>/<command>.rs. the plain
+// the per-command files under src/cmds/<group>/<command>.rs. those generated
+// files are committed: crates.io packages (cargo install/publish) can't have a
+// build script writing into the crate source while cargo verifies it. the plain
 // mod.rs form (no #[path] tricks) is deliberate: the previous generated form
 // nested the commands in inline modules (`pub mod install { #[path =
 // "../../install/add.rs"] ... }`) whose relative paths only resolve where the
@@ -48,10 +50,15 @@ fn main() {
     for pkg in NODE_PACKAGES {
         sync_version(&root.join(pkg), &version);
     }
-    let api_src = root.join("packages").join("api").join("src");
-    fs::create_dir_all(&api_src).expect("create packages/api/src");
-    write_if_changed(&api_src.join("commands.gen.ts"), &gen_ts(&groups, &cmds_dir));
-    write_if_changed(&api_src.join("api.gen.ts"), &gen_api_ts(&groups, &cmds_dir));
+    // packages/api only exists in the repo, not in the crates.io tarball (see
+    // Cargo.toml include); don't create it in a read-only registry source
+    let api_pkg = root.join("packages").join("api");
+    if api_pkg.join("package.json").is_file() {
+        let api_src = api_pkg.join("src");
+        fs::create_dir_all(&api_src).expect("create packages/api/src");
+        write_if_changed(&api_src.join("commands.gen.ts"), &gen_ts(&groups, &cmds_dir));
+        write_if_changed(&api_src.join("api.gen.ts"), &gen_api_ts(&groups, &cmds_dir));
+    }
 }
 
 /// scan src/cmds: groups are subdirectories, commands the .rs files inside;

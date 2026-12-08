@@ -47,6 +47,14 @@ pub fn install_source() -> &'static str {
     if std::env::var("__ZAP_VIA").as_deref() == Ok("npm") {
         return "npm";
     }
+    if let Ok(exe) = std::env::current_exe() {
+        let cargo_home = std::env::var_os("CARGO_HOME")
+            .map(PathBuf::from)
+            .or_else(|| home().ok().map(|h| h.join(".cargo")));
+        if is_cargo_install(&exe, cargo_home.as_deref()) {
+            return "cargo";
+        }
+    }
     if let Ok(bin) = zap_home() {
         let exe = if cfg!(windows) { "zap.exe" } else { "zap" };
         if bin.join("bin").join(exe).is_file() {
@@ -54,6 +62,14 @@ pub fn install_source() -> &'static str {
         }
     }
     "binary"
+}
+
+/// pure: cargo install drops the binary in `$CARGO_HOME/bin` (default ~/.cargo/bin)
+fn is_cargo_install(exe: &std::path::Path, cargo_home: Option<&std::path::Path>) -> bool {
+    match cargo_home {
+        Some(home) => exe.parent() == Some(home.join("bin").as_path()),
+        None => false,
+    }
 }
 
 // the version pin (script installs only): ~/.zap/version, `<version>\n`,
@@ -342,6 +358,18 @@ fn hyphen_req(range: &str) -> Option<semver::VersionReq> {
 mod tests {
     use super::*;
     use crate::model::{Packument, VersionInfo};
+
+    #[test]
+    fn cargo_install_is_detected_from_the_binary_location() {
+        let home = std::path::Path::new("C:/Users/x/.cargo");
+        let in_cargo_bin = std::path::Path::new("C:/Users/x/.cargo/bin/zap.exe");
+        assert!(is_cargo_install(in_cargo_bin, Some(home)));
+        assert!(!is_cargo_install(
+            std::path::Path::new("C:/Users/x/.zap/bin/zap.exe"),
+            Some(home)
+        ));
+        assert!(!is_cargo_install(in_cargo_bin, None));
+    }
 
     #[test]
     fn install_source_reads_the_env_and_the_script_install() {

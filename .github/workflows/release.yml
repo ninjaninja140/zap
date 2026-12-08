@@ -5,6 +5,22 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: tag to build (defaults to the ref this was dispatched on)
+        required: false
+        type: string
+  workflow_call:
+    inputs:
+      tag:
+        description: tag to build
+        required: true
+        type: string
+    secrets:
+      NPM_TOKEN:
+        required: false
+      CARGO_REGISTRY_TOKEN:
+        required: false
 
 permissions:
   contents: write
@@ -17,17 +33,26 @@ jobs:
     name: version check
     runs-on: ubuntu-latest
     outputs:
+      tag: ${{ steps.v.outputs.tag }}
       version: ${{ steps.v.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # workflow_call runs on the caller's ref (normally main), so the tag
+          # always has to be checked out explicitly
+          ref: ${{ inputs.tag || github.ref_name }}
 
       - name: crate version matches tag and node packages
         id: v
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
+          tag="${INPUT_TAG:-$GITHUB_REF_NAME}"
           version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "tag $GITHUB_REF_NAME does not match Cargo.toml version $version" >&2
+          if [ "v$version" != "$tag" ]; then
+            echo "tag $tag does not match Cargo.toml version $version" >&2
             exit 1
           fi
           for dir in packages/cli packages/api; do
@@ -66,6 +91,8 @@ jobs:
             target: aarch64-pc-windows-msvc
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
 
       - name: musl tools
         if: matrix.musl
@@ -105,6 +132,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
+          fetch-depth: 0
 
       - name: download binaries
         uses: actions/download-artifact@v4
@@ -139,17 +169,105 @@ jobs:
           cp installers/windows-cmd.bat dist/install-zap.cmd
           ls -l dist
 
+      - name: release notes
+        env:
+          TAG: ${{ needs.meta.outputs.tag }}
+          REPO: ${{ github.repository }}
+          SERVER: ${{ github.server_url }}
+        run: |
+          set -euo pipefail
+          notes="$RUNNER_TEMP/notes.md"
+          dir="$RUNNER_TEMP/notes"
+          mkdir -p "$dir"
+          : > "$notes"
+
+          prev="$(git describe --tags --abbrev=0 --match 'v*' "$TAG^" 2>/dev/null || true)"
+          range="${prev:+$prev..}$TAG"
+
+          # conventional commits (https://www.conventionalcommits.org) grouped
+          # per type; anything without a type lands under "other"
+          for sec in breaking features fixes performance other; do : > "$dir/$sec"; done
+          while IFS=$'\t' read -r hash subject; do
+            entry="- $subject ([${hash:0:7}]($SERVER/$REPO/commit/$hash))"
+            if [[ "$subject" == *"!:"* || "$subject" == BREAKING*"CHANGE:"* ]]; then
+              printf '%s\n' "$entry" >> "$dir/breaking"
+            elif [[ "$subject" =~ ^feat(\(.+\))?: ]]; then
+              printf '%s\n' "$entry" >> "$dir/features"
+            elif [[ "$subject" =~ ^fix(\(.+\))?: ]]; then
+              printf '%s\n' "$entry" >> "$dir/fixes"
+            elif [[ "$subject" =~ ^perf(\(.+\))?: ]]; then
+              printf '%s\n' "$entry" >> "$dir/performance"
+            else
+              printf '%s\n' "$entry" >> "$dir/other"
+            fi
+          done < <(git log --no-merges --invert-grep --grep='^release: ' --pretty='%H%x09%s' "$range")
+
+          for pair in "breaking:Breaking changes" "features:Features" "fixes:Fixes" "performance:Performance" "other:Other changes"; do
+            sec="${pair%%:*}"
+            title="${pair#*:}"
+            if [ -s "$dir/$sec" ]; then
+              printf '### %s\n\n' "$title" >> "$notes"
+              cat "$dir/$sec" >> "$notes"
+              printf '\n' >> "$notes"
+            fi
+          done
+
+          # whatever the commit style, there is always a changelog link
+          printf '### Changelog\n\n' >> "$notes"
+          if [ -n "$prev" ]; then
+            printf '**Full changelog**: %s/%s/compare/%s..%s\n' "$SERVER" "$REPO" "$prev" "$TAG" >> "$notes"
+          else
+            printf '**Full changelog**: %s/%s/commits/%s\n' "$SERVER" "$REPO" "$TAG" >> "$notes"
+          fi
+          cat "$notes"
+
       - name: create or update release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.meta.outputs.tag }}
         run: |
           set -euo pipefail
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
           else
-            gh release create "$TAG" dist/* --title "zap $TAG" --generate-notes
+            gh release create "$TAG" dist/* --title "zap $TAG" --notes-file "$RUNNER_TEMP/notes.md"
           fi
+
+  publish-crates:
+    name: publish crates.io
+    needs: [meta, release]
+    runs-on: ubuntu-latest
+    env:
+      CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
+
+      - name: cargo cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-publish-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-publish-
+
+      - name: cargo publish
+        run: |
+          set -euo pipefail
+          if [ -z "${CARGO_REGISTRY_TOKEN:-}" ]; then
+            echo "::warning::CARGO_REGISTRY_TOKEN is not set, skipping crates.io publish"
+            exit 0
+          fi
+          code="$(curl -s -o /dev/null -w '%{http_code}' "https://crates.io/api/v1/crates/zappkg/$VERSION")"
+          if [ "$code" = "200" ]; then
+            echo "zappkg $VERSION is already on crates.io, skipping"
+            exit 0
+          fi
+          cargo publish --locked
 
   publish:
     name: publish npm packages
@@ -157,6 +275,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
 
       - uses: actions/setup-node@v4
         with:
