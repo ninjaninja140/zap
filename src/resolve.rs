@@ -537,7 +537,7 @@ mod tests {
             "pkgplat-win",
             serde_json::json!({
                 "name": "pkgplat-win",
-                "versions": { "1.0.0": { "version": "1.0.0", "os": ["win32"], "cpu": ["x64"], "dist": { "tarball": "https://registry.npmjs.org/x/-/x-1.0.0.tgz" } } },
+                "versions": { "1.0.0": { "version": "1.0.0", "os": ["win32"], "dist": { "tarball": "https://registry.npmjs.org/x/-/x-1.0.0.tgz" } } },
                 "dist-tags": { "latest": "1.0.0" },
             }),
         );
@@ -545,7 +545,7 @@ mod tests {
             "pkgplat-linux",
             serde_json::json!({
                 "name": "pkgplat-linux",
-                "versions": { "1.0.0": { "version": "1.0.0", "os": ["linux"], "cpu": ["x64"], "dependencies": { "linux-only-helper": "^1.0.0" }, "dist": { "tarball": "https://registry.npmjs.org/x/-/x-1.0.0.tgz" } } },
+                "versions": { "1.0.0": { "version": "1.0.0", "os": ["linux"], "dependencies": { "linux-only-helper": "^1.0.0" }, "dist": { "tarball": "https://registry.npmjs.org/x/-/x-1.0.0.tgz" } } },
                 "dist-tags": { "latest": "1.0.0" },
             }),
         );
@@ -577,7 +577,7 @@ mod tests {
             "pkgplat-meta",
             serde_json::json!({
                 "name": "pkgplat-meta",
-                "versions": { "1.0.0": { "version": "1.0.0", "os": "linux", "cpu": ["x64"], "dist": { "tarball": "https://registry.npmjs.org/x/-/x-1.0.0.tgz" } } },
+                "versions": { "1.0.0": { "version": "1.0.0", "os": "linux", "dist": { "tarball": "https://registry.npmjs.org/x/-/x-1.0.0.tgz" } } },
                 "dist-tags": { "latest": "1.0.0" },
             }),
         );

@@ -1,0 +1,157 @@
+name: setup-zap
+description: Install the zap package manager, put it on PATH and cache its global package store.
+branding:
+  icon: zap
+  color: yellow
+
+inputs:
+  version:
+    description: zap release to install, `latest` or a tag such as `v0.3.1` (leading `v` optional).
+    default: latest
+  node-version:
+    description: Node.js version passed to actions/setup-node; `lts/*` is the latest LTS.
+    default: lts/*
+
+outputs:
+  cache-hit:
+    description: Whether the zap store cache matched the lockfile hash exactly.
+    value: ${{ steps.cache.outputs.cache-hit }}
+  zap-version:
+    description: Version tag of the installed zap binary (resolved when `version` is `latest`).
+    value: ${{ steps.install-unix.outputs.version || steps.install-windows.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - name: setup node.js
+      uses: actions/setup-node@v7.2.0
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    - name: install zap (unix)
+      id: install-unix
+      if: runner.os != 'Windows'
+      shell: bash
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+
+        case "$RUNNER_OS" in
+          Linux) os_part="unknown-linux-gnu" ;;
+          macOS) os_part="apple-darwin" ;;
+          *) echo "::error::setup-zap: unsupported runner os '$RUNNER_OS'"; exit 1 ;;
+        esac
+        case "$RUNNER_ARCH" in
+          X64) cpu="x86_64" ;;
+          ARM64) cpu="aarch64" ;;
+          *) echo "::error::setup-zap: unsupported runner arch '$RUNNER_ARCH'"; exit 1 ;;
+        esac
+
+        asset="zap-$cpu-$os_part.tar.gz"
+        version="${INPUT_VERSION:-latest}"
+        if [ "$version" = "latest" ]; then
+          url="https://github.com/ninjaninja140/zap/releases/latest/download/$asset"
+          # the tag lives in the redirect target, not in the downloaded asset url
+          latest_url="$(curl -fsS -o /dev/null -w '%{redirect_url}' https://github.com/ninjaninja140/zap/releases/latest || true)"
+          tag="${latest_url##*/}"
+        else
+          tag="v${version#v}"
+          url="https://github.com/ninjaninja140/zap/releases/download/$tag/$asset"
+        fi
+        case "$tag" in
+          v[0-9]*) ;;
+          *) echo "::error::setup-zap: could not resolve the zap release tag (got '$tag')"; exit 1 ;;
+        esac
+
+        tmp="$RUNNER_TEMP/zap-dl"
+        rm -rf "$tmp"
+        mkdir -p "$tmp"
+        curl -fsSL "$url" -o "$tmp/$asset"
+        tar -xzf "$tmp/$asset" -C "$tmp"
+
+        bin="$(find "$tmp" -type f -name zap | sed -n 1p)"
+        if [ -z "$bin" ]; then
+          echo "::error::setup-zap: $asset did not contain a zap binary"
+          exit 1
+        fi
+
+        dest="$HOME/.zap/bin"
+        mkdir -p "$dest" "$HOME/.zap/store"
+        cp "$bin" "$dest/zap"
+        chmod +x "$dest/zap"
+        echo "$dest" >> "$GITHUB_PATH"
+        echo "version=$tag" >> "$GITHUB_OUTPUT"
+        "$dest/zap" --version
+
+    - name: install zap (windows)
+      id: install-windows
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+
+        if ($env:RUNNER_OS -ne 'Windows') { throw "setup-zap: unsupported runner os '$($env:RUNNER_OS)'" }
+        $cpu = switch ($env:RUNNER_ARCH) {
+          'X64' { 'x86_64' }
+          'ARM64' { 'aarch64' }
+          default { throw "setup-zap: unsupported runner arch '$($env:RUNNER_ARCH)'" }
+        }
+
+        $asset = "zap-$cpu-pc-windows-msvc.zip"
+        $version = if ($env:INPUT_VERSION) { $env:INPUT_VERSION } else { 'latest' }
+        if ($version -eq 'latest') {
+          $url = "https://github.com/ninjaninja140/zap/releases/latest/download/$asset"
+          # the tag lives in the redirect target, not in the downloaded asset url
+          $latestUrl = & curl.exe -fsS -o NUL -w '%{redirect_url}' 'https://github.com/ninjaninja140/zap/releases/latest'
+          $tag = (@($latestUrl)[-1] -split '/')[-1]
+        } else {
+          $tag = "v$($version -replace '^v', '')"
+          $url = "https://github.com/ninjaninja140/zap/releases/download/$tag/$asset"
+        }
+        if ($tag -notmatch '^v\d') { throw "setup-zap: could not resolve the zap release tag (got '$tag')" }
+
+        $tmp = Join-Path $env:RUNNER_TEMP 'zap-dl'
+        Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Path $tmp | Out-Null
+        $zip = Join-Path $tmp $asset
+        & curl.exe -fsSL -o $zip $url
+        if ($LASTEXITCODE -ne 0) { throw "setup-zap: failed to download $url" }
+        Expand-Archive -Path $zip -DestinationPath $tmp -Force
+
+        $bin = Get-ChildItem -Path $tmp -Recurse -File -Filter 'zap.exe' | Select-Object -First 1
+        if (-not $bin) { throw "setup-zap: $asset did not contain a zap binary" }
+
+        $dest = Join-Path $env:USERPROFILE '.zap\bin'
+        New-Item -ItemType Directory -Path $dest -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $env:USERPROFILE '.zap\store') -Force | Out-Null
+        Copy-Item -Path $bin.FullName -Destination (Join-Path $dest 'zap.exe') -Force
+        Add-Content -Path $env:GITHUB_PATH -Value $dest
+        Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$tag"
+        & (Join-Path $dest 'zap.exe') --version
+        if ($LASTEXITCODE -ne 0) { throw "setup-zap: installed zap failed to run" }
+
+    - name: verify zap on PATH (unix)
+      if: runner.os != 'Windows'
+      shell: bash
+      run: |
+        set -euo pipefail
+        command -v zap
+        zap --version
+
+    - name: verify zap on PATH (windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        (Get-Command zap).Source
+        zap --version
+
+    - name: cache zap store
+      id: cache
+      uses: actions/cache@v6.1.0
+      with:
+        path: ~/.zap/store
+        key: zap-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/.zap-lock.json') }}
+        restore-keys: zap-store-${{ runner.os }}-${{ runner.arch }}-
