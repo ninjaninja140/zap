@@ -25,8 +25,8 @@ MIT, see [LICENSE](LICENSE). © 2026 ninjaninja140
 | pnpm | `pnpm add -g @zappkg/cli` |
 | bun | `bun install -g @zappkg/cli` (or `bunx @zappkg/cli` one-off) |
 | deno | `deno install -A -n zap npm:@zappkg/cli` |
-| shell script | `curl -fsSL https://github.com/ninjaninja140/zap/releases/latest/download/install.sh \| sh` |
-| powershell | `irm https://github.com/ninjaninja140/zap/releases/latest/download/install-zap.ps1 \| iex` |
+| shell script | `curl -fsSL https://zap.nn140.uk/install.sh \| sh` |
+| powershell | `irm https://zap.nn140.uk/install.ps1 \| iex` |
 | from source | `cargo build --release` in this repo |
 
 any node package manager works - they all run the package's postinstall, which downloads
