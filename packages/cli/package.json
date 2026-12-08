@@ -1,6 +1,6 @@
 {
   "name": "@zappkg/cli",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "zap - a tiny, fast node package manager with a custom pnp runtime",
   "keywords": [
     "package-manager"
