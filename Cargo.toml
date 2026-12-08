@@ -1,7 +1,7 @@
 [package]
 # crates.io name (the bare `zap` crate is taken); the binary is still `zap`
 name = "zappkg"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "a tiny, fast node package manager with a custom pnp runtime"
 license = "MIT"

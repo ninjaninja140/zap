@@ -1,6 +1,6 @@
 {
   "name": "@zappkg/api",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "programmatic zap - node api for the zap package manager",
   "keywords": [
     "package-manager",
